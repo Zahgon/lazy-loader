@@ -183,69 +183,7 @@ def load(fullname, *, require=None, error_on_import=False, suppress_warning=Fals
         Actual loading of the module occurs upon first attribute request.
 
     """
-    with threadlock:
-        module = sys.modules.get(fullname)
-        have_module = module is not None
-
-        # Most common, short-circuit
-        if have_module and require is None:
-            return module
-
-        if not suppress_warning and "." in fullname:
-            msg = (
-                "subpackages can technically be lazily loaded, but it causes the "
-                "package to be eagerly loaded even if it is already lazily loaded. "
-                "So, you probably shouldn't use subpackages with this lazy feature."
-            )
-            warnings.warn(msg, RuntimeWarning)
-
-        spec = None
-
-        if not have_module:
-            spec = importlib.util.find_spec(fullname)
-            have_module = spec is not None
-
-        if not have_module:
-            not_found_message = f"No module named '{fullname}'"
-        elif require is not None:
-            try:
-                have_module = _check_requirement(require)
-            except ModuleNotFoundError as e:
-                raise ValueError(
-                    f"Found module '{fullname}' but cannot test "
-                    "requirement '{require}'. "
-                    "Requirements must match distribution name, not module name."
-                ) from e
-
-            not_found_message = f"No distribution can be found matching '{require}'"
-
-        if not have_module:
-            if error_on_import:
-                raise ModuleNotFoundError(not_found_message)
-            import inspect
-
-            parent = inspect.stack()[1]
-            frame_data = {
-                "filename": parent.filename,
-                "lineno": parent.lineno,
-                "function": parent.function,
-                "code_context": parent.code_context,
-            }
-            del parent
-            return DelayedImportErrorModule(
-                frame_data,
-                "DelayedImportErrorModule",
-                message=not_found_message,
-            )
-
-        if spec is not None:
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[fullname] = module
-
-            loader = importlib.util.LazyLoader(spec.loader)
-            loader.exec_module(module)
-
-    return module
+    pass
 
 
 def _check_requirement(require: str) -> bool:
@@ -265,15 +203,7 @@ def _check_requirement(require: str) -> bool:
         True if the installed version of the dependency matches
         the specified version, False otherwise.
     """
-    import importlib.metadata
-
-    import packaging.requirements
-
-    req = packaging.requirements.Requirement(require)
-    return req.specifier.contains(
-        importlib.metadata.version(req.name),
-        prereleases=True,
-    )
+    pass
 
 
 class _StubVisitor(ast.NodeVisitor):
@@ -284,21 +214,7 @@ class _StubVisitor(ast.NodeVisitor):
         self._submod_attrs = {}
 
     def visit_ImportFrom(self, node: ast.ImportFrom):
-        if node.level != 1:
-            raise ValueError(
-                "Only within-module imports are supported (`from .* import`)"
-            )
-        if node.module:
-            attrs: list = self._submod_attrs.setdefault(node.module, [])
-            aliases = [alias.name for alias in node.names]
-            if "*" in aliases:
-                raise ValueError(
-                    "lazy stub loader does not support star import "
-                    f"`from {node.module} import *`"
-                )
-            attrs.extend(aliases)
-        else:
-            self._submodules.update(alias.name for alias in node.names)
+        pass
 
 
 def attach_stub(package_name: str, filename: str):
@@ -327,16 +243,4 @@ def attach_stub(package_name: str, filename: str):
         If a stub file is not found for `filename`, or if the stubfile is formmated
         incorrectly (e.g. if it contains an relative import from outside of the module)
     """
-    stubfile = (
-        filename if filename.endswith("i") else f"{os.path.splitext(filename)[0]}.pyi"
-    )
-
-    if not os.path.exists(stubfile):
-        raise ValueError(f"Cannot load imports from non-existent stub {stubfile!r}")
-
-    with open(stubfile) as f:
-        stub_node = ast.parse(f.read())
-
-    visitor = _StubVisitor()
-    visitor.visit(stub_node)
-    return attach(package_name, visitor._submodules, visitor._submod_attrs)
+    pass
